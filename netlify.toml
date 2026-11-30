@@ -62,6 +62,12 @@
   [headers.values]
     Content-Type = "text/javascript; charset=utf-8"
 
+# botão de compartilhar (roleta e comparação), lido como módulo
+[[headers]]
+  for = "/compartilhar.mjs"
+  [headers.values]
+    Content-Type = "text/javascript; charset=utf-8"
+
 # campos da ficha técnica, lidos pela roleta como módulo (o navegador exige o tipo JavaScript, com nosniff)
 [[headers]]
   for = "/ficha-tecnica.mjs"

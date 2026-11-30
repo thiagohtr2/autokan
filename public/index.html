@@ -438,7 +438,16 @@ button,input{font:inherit;color:inherit}
 .ctag{font-size:8.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 /* cartão: o aviso de imagem ilustrativa é só um ícone no alto à direita (na ficha, com mais espaço, continua escrito);
    tocar mostra o aviso inteiro */
-.stage .ctag{position:absolute;right:0;top:3px;z-index:3;display:grid;place-items:center;width:15px;height:15px;padding:0;border:0;border-radius:50%;background:none;color:#8a93a6;cursor:pointer}
+/* compartilhar: no canto de cima da foto (as duas fileiras de botões do cartão já ocupam a largura toda no celular);
+   o ⓘ de imagem ilustrativa fica logo abaixo dele */
+.stage .cpt-c{position:absolute;right:0;top:2px;z-index:3;display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:#fff;color:#3b4352;box-shadow:0 0 0 1px rgba(15,23,42,.11),0 3px 8px -3px rgba(15,23,42,.3);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.stage .cpt-c svg{width:13px;height:13px}
+.stage .cpt-c::after{content:"";position:absolute;inset:-6px -6px -3px -8px}
+@media (hover:hover){.stage .cpt-c:hover{color:var(--accent);box-shadow:0 0 0 1px rgba(29,107,255,.45),0 3px 8px -3px rgba(29,107,255,.4)}}
+.stage .cpt-c:active{transform:scale(.92)}
+.stage .cpt-c[aria-expanded="true"]{color:#fff;background:var(--accent);box-shadow:none}
+.row.ghost .cpt-c{display:none}
+.stage .ctag{position:absolute;right:0;top:30px;z-index:3;display:grid;place-items:center;width:15px;height:15px;padding:0;border:0;border-radius:50%;background:none;color:#8a93a6;cursor:pointer}
 .stage .ctag[aria-expanded="true"]{color:var(--accent)}
 .stage .ctag svg{width:13px;height:13px}
 .stage .ctag::after{content:"";position:absolute;inset:-8px}
@@ -460,7 +469,7 @@ button,input{font:inherit;color:inherit}
 .btag.otag,.btag-lg.otag,.q-bk.otag{background:#0f8a4b;color:#fff}
 .row.ghost .btag{display:none}
 /* selos do cartão (Oferta ou Black, e Novo) lado a lado no alto à esquerda */
-.stage .stags{position:absolute;left:0;top:4px;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:4px;max-width:calc(100% - 22px);pointer-events:none}
+.stage .stags{position:absolute;left:0;top:4px;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:4px;max-width:calc(100% - 28px);pointer-events:none}
 .stage .stags .btag,.stage .stags .ntag,.stage .stags .pvtag{position:static;flex:none;display:block;font-size:7px;line-height:1;padding:4px 5px;border-radius:3px;text-box:trim-both cap alphabetic}
 /* se um dia não couberem na mesma linha (selo Black longo e Novo), o Novo desce, sem encostar no ícone */
 .row.ghost .stags{display:none}
@@ -2223,6 +2232,18 @@ function SORTFN(a,b,sa,sb){
 }
 const motorOf=c=>c.pr==="híbrido leve"?"Híb. leve":c.fu==="Híbrido plug-in"?"Plug-in":(c.fu||null);
 /* aviso de imagem ilustrativa do cartão: ícone; tocar abre o balão (o mesmo dos pontos fortes) com "Imagem ilustrativa" */
+/* compartilhar o cartão: o link /v/<versão> mostra foto, nome e preço na prévia do WhatsApp e abre a roleta parada no cartão.
+   No celular abre a folha de compartilhar do aparelho; no computador, um menu com WhatsApp e Copiar link (/compartilhar.mjs) */
+const CPT_ICO='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.5V3.6M7.9 7.5 12 3.4l4.1 4.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.6 10.4H7.2a2.2 2.2 0 0 0-2.2 2.2v6.2a2.2 2.2 0 0 0 2.2 2.2h9.6a2.2 2.2 0 0 0 2.2-2.2v-6.2a2.2 2.2 0 0 0-2.2-2.2h-1.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const cptBtn=c=>`<button type="button" class="cpt-c" data-cptc="${c.id}" data-ev="compartilhar-carro" data-vid="${c.id}" aria-haspopup="menu" aria-expanded="false" title="Compartilhar" aria-label="Compartilhar o ${esc(c.mk)} ${esc(c.nm)} ${esc(c.ver)}">${CPT_ICO}</button>`;
+let CPT=null;import("/compartilhar.mjs").then(m=>{CPT=m}).catch(()=>{});
+function compartilharCarro(id,btn){const c=ALLCARS.find(x=>x.id===id);if(!c)return;
+  const nome=`${c.mk} ${c.nm} ${c.ver}${c.ano?` ${c.ano}`:""}`,url=`${location.origin}/v/${encodeURIComponent(c.id)}`,
+    texto=`${nome}${c.p?`${c.pv?" (pré-venda)":""} por ${fmt(c.p)}`:""}, no Autokan`;
+  if(CPT)return CPT.compartilhar({url,titulo:nome,texto},btn,{aviso:toast});
+  if(navigator.share)return navigator.share({title:nome,text:texto,url}).catch(()=>{});
+  location.href=`https://wa.me/?text=${encodeURIComponent(`${texto}\n${url}`)}`}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-cptc]");if(b){e.preventDefault();compartilharCarro(b.dataset.cptc,b)}});
 const CTAG='<button type="button" class="ctag" data-tip="ilus" aria-label="Imagem ilustrativa" aria-expanded="false"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7.2v4M8 4.9v.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>';
 function cardHTML(c,i,anim){
   const n=counts[c.id]||0,on=mine.has(c.id),mid=c.mid||c.id,ph=(photoOf(mid,c.ano)||{}).asset,own=ownPhotoKey(mid,c.ano),bs=brandSlug(c.mk),lg=logos[bs];
@@ -2232,7 +2253,7 @@ function cardHTML(c,i,anim){
   return `<article class="card${i===0&&sc>0?" first":""}${c.pc?" has-pc":""}${String(live?n:"–").length>1?" curto":""}" data-id="${c.id}">
     <div class="c-up">
       <div class="c-top c-brandtop"><span class="cb-mk" title="${esc(c.mk)}"><span class="cb-badge${lg?"":" ini"}">${lg?`<img src="${blobUrl(lg)}" alt="">`:esc(c.mk.slice(0,2).toUpperCase())}</span><span class="cb-name">${esc(c.mk)}</span></span><span class="rank">${String(i+1).padStart(2,"0")}</span></div>
-      <div class="stage">${img}<i class="floor"></i>${(offerTag(c)||isNew(c))?`<span class="stags">${offerTag(c)}${isNew(c)?`<span class="ntag" title="${esc(newTitle(c))}">Novo</span>`:""}${c.pv?PVTAG:""}</span>`:""}${ph?CTAG:""}
+      <div class="stage">${img}<i class="floor"></i>${(offerTag(c)||isNew(c))?`<span class="stags">${offerTag(c)}${isNew(c)?`<span class="ntag" title="${esc(newTitle(c))}">Novo</span>`:""}${c.pv?PVTAG:""}</span>`:""}${cptBtn(c)}${ph?CTAG:""}
         <div class="edit"><label>Enviar PNG<input type="file" accept="image/png,image/webp,image/jpeg" data-up="${carKey(mid,c.ano)}"></label><label class="lg">Logo ${esc(c.mk)}<input type="file" accept="image/png,image/webp,image/svg+xml" data-logo="${bs}"></label>${own?`<button type="button" data-rm="${own}">Remover foto</button>`:""}</div>
       </div>
       <h2 class="nm" title="${esc(c.nm)} ${esc(c.ver)}">${esc(c.nm)}</h2>
@@ -2979,10 +3000,17 @@ function aplicaFiltroLink(f){const sel={ofertas:"[data-deal]",black:"[data-black
 function filtroDoLink(){const q=new URLSearchParams(location.search),f=q.get("filtro");if(!f)return;q.delete("filtro");const r=q.toString();
   history.replaceState(null,"",location.pathname+(r?"?"+r:"")+location.hash);aplicaFiltroLink(f)}
 function abrirDoLink(){
-  const q=new URLSearchParams(location.search),mid=q.get("carro"),vid=q.get("versao");if(!mid&&!vid)return false;
+  const q=new URLSearchParams(location.search),mid=q.get("carro"),vid=q.get("versao"),cid=q.get("cartao");if(!mid&&!vid&&!cid)return false;
   history.replaceState(null,"",location.pathname+location.hash);
+  /* link de compartilhar um cartão (/v/<versão> leva a /?cartao=<versão>): a roleta para nesse cartão, que pisca em azul,
+     sem abrir a ficha. Se a versão saiu do site, vale a mais barata do mesmo modelo */
+  if(cid){let c=CARS.find(x=>x.id===cid&&x.p);
+    if(!c){const pre=CARS.filter(x=>x.p&&cid.startsWith(x.mid+"-")),ml=Math.max(0,...pre.map(x=>x.mid.length));c=pre.filter(x=>x.mid.length===ml).sort((a,b)=>a.p-b.p)[0]}
+    if(!c)return false;goToCar(c,true);destacaCartao();return true}
   const c=(vid&&CARS.find(x=>x.id===vid&&(!mid||x.mid===mid)))||CARS.filter(x=>x.mid===mid).sort((a,b)=>(a.p??Infinity)-(b.p??Infinity))[0];
   if(!c)return false;goToCar(c,true);setTimeout(()=>openInfo(c.id),250);return true}
+function destacaCartao(){setTimeout(()=>{const row=curRow(),card=row&&row.querySelector(".card.sel");if(!card)return;
+  card.classList.remove("found");void card.offsetWidth;card.classList.add("found");setTimeout(()=>card.classList.remove("found"),1900)},700)}
 /* a cada visita, a roleta já abre parada num carro sorteado de até R$ 250 mil (todo modelo com a mesma chance),
    para não mostrar sempre os mesmos carros de R$ 150 mil */
 const SORTEIO_ATE=250000;

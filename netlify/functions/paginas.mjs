@@ -10,6 +10,7 @@ import { paginaTermos, paginaPrivacidade } from "../lib/termos.mjs";
 import { desligarAvisos, paginaAvisos } from "../lib/avisos.mjs";
 import { RANKING, RANKINGS, paginaRanking, linhasRanking } from "../lib/rankings.mjs";
 import { lerComparacao, paginaComparacao, paginaEscolher, paginaComparacoes, paresPopulares } from "../lib/comparar.mjs";
+import { paginaCompartilhada } from "../lib/compartilhado.mjs";
 
 const LISTAS = new Map([...FAIXAS, ...FAIXAS_ENTRE, ...TIPOS, ...COMBUSTIVEIS].map((l) => [l.slug, l]));
 
@@ -77,6 +78,8 @@ export default async (req) => {
     const m = base.modelos.get(`${p[1]}-${p[2]}`);
     return m && m.bid === p[1] && m.marcaInfo ? html(paginaModelo(base, m)) : naoAchou();
   }
+  // link de compartilhar um cartão da roleta: prévia do WhatsApp (foto, nome e preço) e, para quem abre, a roleta no cartão
+  if (p[0] === "v" && p.length === 2) return html(paginaCompartilhada(base, p[1]), 200, { "X-Robots-Tag": "noindex" });
   if (p[0] === "comparar" && p.length === 2) {
     // a página muda conforme as versões escolhidas: a Netlify guarda uma cópia para cada escolha
     const porVersao = { "Netlify-Vary": "query=versoes|versao|v0|v1|v2|v3" };
@@ -152,6 +155,6 @@ function sitemap(base) {
 
 // escrito por extenso: a Netlify lê esta configuração sem rodar o código. Os tipos são os de TIPOS em netlify/lib/base.mjs.
 export const config = {
-  path: ["/carros", "/carros/*", "/carros-*", "/comparar", "/comparar/*", "/noticias", "/novidades", "/destaques.json", "/menu.html", "/contato", "/termos", "/privacidade", "/avisos/desligar", "/sitemap.xml", "/busca.json", "/suvs-com-maior-porta-malas", "/suvs", "/picapes", "/sedas", "/hatches", "/esportivos", "/vans", "/peruas", "/minivans"],
+  path: ["/v/*", "/carros", "/carros/*", "/carros-*", "/comparar", "/comparar/*", "/noticias", "/novidades", "/destaques.json", "/menu.html", "/contato", "/termos", "/privacidade", "/avisos/desligar", "/sitemap.xml", "/busca.json", "/suvs-com-maior-porta-malas", "/suvs", "/picapes", "/sedas", "/hatches", "/esportivos", "/vans", "/peruas", "/minivans"],
   method: ["GET", "HEAD"],
 };

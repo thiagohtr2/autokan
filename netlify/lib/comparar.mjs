@@ -3,6 +3,7 @@
    sem dar nota nem eleger um vencedor. */
 import { SITE, parecidos, imagem, semAcento } from "./base.mjs";
 import { linhasComparacao } from "./ficha-tecnica.mjs";
+import { ICONE_COMPARTILHAR } from "../../public/compartilhar.mjs";
 import { pagina, esc, trilha, ldTrilha, cartao, fotoTag, reais, pl, mesAno, lista, ico, SETA, ROLETA, COMPARAR_ICO, COMB_FRASE, INICIO, urlPar, ILUS } from "./paginas.mjs";
 
 export const MAX_CARROS = 4;
@@ -34,6 +35,10 @@ const CSS = `
 .resumo{margin:14px 0 0;padding:16px 18px;border-radius:18px;background:var(--panel);max-width:78ch}
 .resumo p{margin:0;color:#2a3140}
 .resumo p+p{margin-top:8px}
+.cmp-cpt{display:flex;flex-wrap:wrap;gap:10px}
+.cmp-cpt .btn{font-family:inherit;cursor:pointer}
+.cmp-cpt .btn[aria-expanded="true"]{border-color:var(--accent);color:var(--accent-ink)}
+@media (max-width:520px){.cmp-cpt .btn{flex:1 1 100%;justify-content:center}}
 @media (max-width:640px){.cmp-nm{font-size:16px}.cmp td b.num{font-size:15.5px}}
 `.replace(/\n\s*/g, "");
 
@@ -73,6 +78,11 @@ export function paginaComparacao(base, pares) {
         `${nomes[0]} x ${nomes[1]}: preço de cada versão, motor, potência e câmbio lado a lado.`], 165)
     : `Comparação lado a lado de ${lista(nomes)}: preço, motor, potência, câmbio e pontos fortes de cada versão.`;
   const itens = [INICIO, COMPARAR, { nome: n === 2 ? `${ms[0].nome} x ${ms[1].nome}` : nomes.map((x, i) => ms[i].nome).join(" x "), url: canon }];
+
+  // compartilhar: o link leva as versões escolhidas, e a prévia do WhatsApp mostra os nomes delas e o resumo
+  const escolhidas = pares.every((x) => x.v);
+  const nomesV = cols.map((c) => `${c.m.titulo}${c.v.nome ? ` ${c.v.nome}` : ""}`.replace(/\s+/g, " ").trim());
+  const textoCpt = `${nomesV.join(" x ")}: veja a comparação no Autokan`;
 
   // fatos neutros: menor preço e maior potência entre as versões escolhidas (só quando há diferença)
   const precos = cols.map((c) => c.v.preco).filter(Boolean), cvs = cols.map((c) => c.v.cv).filter(Boolean);
@@ -121,7 +131,8 @@ export function paginaComparacao(base, pares) {
   const corpo = `${trilha(itens)}
 <div class="lista-top"><h1>${esc(n === 2 ? `${nomes[0]} x ${nomes[1]}` : nomes.join(" x "))}</h1>
 <p class="lead">Preço, motor, potência, câmbio e pontos fortes ${n === 2 ? "dos dois" : `dos ${n}`} lado a lado. Troque a versão de cada um no alto da coluna.</p>
-${resumo.length ? `<div class="resumo">${resumo.map((r) => `<p>${esc(r)}</p>`).join("")}</div>` : ""}</div>
+${resumo.length ? `<div class="resumo">${resumo.map((r) => `<p>${esc(r)}</p>`).join("")}</div>` : ""}
+<div class="cmp-cpt"><button type="button" class="btn" id="cmpCpt" data-ev="compartilhar-comparacao" aria-haspopup="menu" aria-expanded="false" data-titulo="${esc(nomesV.join(" x "))}" data-texto="${esc(textoCpt)}">${ICONE_COMPARTILHAR}Compartilhar comparação</button></div></div>
 <section class="sec" aria-label="Comparação">
 <form class="cmp-f" method="get" action="/comparar/${ms.map((m) => m.id).join("-vs-")}">
 <div class="cmp-wrap"><table class="cmp" style="min-width:${n * 160}px"><colgroup>${cols.map(() => "<col>").join("")}</colgroup><thead><tr>${cab}</tr></thead><tbody>${linhas}</tbody></table></div>
@@ -131,10 +142,14 @@ ${resumo.length ? `<div class="resumo">${resumo.map((r) => `<p>${esc(r)}</p>`).j
 <div class="acoes"><a class="btn pri" href="/?carro=${encodeURIComponent(ms[0].id)}">${ROLETA}Ver carros do mesmo preço</a>${n < MAX_CARROS ? `<a class="btn" href="/comparar/${ms[0].id}">${COMPARAR_ICO}Comparar com outro carro</a>` : ""}</div>
 </section>
 ${outros.length ? `<section class="sec" aria-labelledby="s-ot"><h2 id="s-ot">Compare o ${esc(ms[0].nome)} com outros carros</h2><ul class="grade">${outros.map((x) => cartao(x, { href: urlPar(ms[0], x) })).join("")}</ul><div class="acoes"><a class="btn" href="/comparar/${ms[0].id}">${COMPARAR_ICO}Buscar outro carro</a></div></section>` : ""}
-<script>(()=>{const f=document.querySelector(".cmp-f");if(!f)return;f.addEventListener("change",()=>{const v=[...f.querySelectorAll("select")].map(s=>s.value).join(",");location.href=f.getAttribute("action")+"?versoes="+encodeURIComponent(v).replace(/%2C/g,",")})})()</script>`;
+<script>(()=>{const f=document.querySelector(".cmp-f");if(!f)return;f.addEventListener("change",()=>{const v=[...f.querySelectorAll("select")].map(s=>s.value).join(",");location.href=f.getAttribute("action")+"?versoes="+encodeURIComponent(v).replace(/%2C/g,",")})})()</script>
+<script type="module">import{compartilhar}from"/compartilhar.mjs";const b=document.getElementById("cmpCpt"),f=document.querySelector(".cmp-f");if(b)b.addEventListener("click",()=>{const v=f?[...f.querySelectorAll("select")].map((s)=>s.value).join(","):"";compartilhar({url:location.origin+(f?f.getAttribute("action"):location.pathname)+(v?"?versoes="+encodeURIComponent(v).replace(/%2C/g,","):""),titulo:b.dataset.titulo,texto:b.dataset.texto},b)})</script>`;
 
   return pagina({
-    titulo, descricao: desc, caminho: canon, corpo, css: CSS, indexar: n === 2 && !repetido,
+    // com versões escolhidas (link compartilhado), o título e a descrição dizem quais são e o resumo delas
+    titulo: escolhidas ? cabe([`${nomesV.join(" x ")}: comparação | Autokan`, `${nomesV.join(" x ")} | Autokan`, titulo], 95) : titulo,
+    descricao: escolhidas && resumo.length ? cabe([resumo.join(" "), resumo[0]], 220) : desc,
+    caminho: canon, corpo, css: CSS, indexar: n === 2 && !repetido,
     ld: [ldTrilha(itens), { "@context": "https://schema.org", "@type": "ItemList", name: itens[2].nome, itemListElement: ms.map((m, i) => ({ "@type": "ListItem", position: i + 1, url: SITE + m.url, name: m.titulo })) }],
     imagemOg: ms[0].foto ? SITE + imagem(ms[0].foto, 800, "&fm=png") : null, imagemAlt: itens[2].nome,
   });

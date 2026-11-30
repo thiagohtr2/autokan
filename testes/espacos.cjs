@@ -33,6 +33,10 @@ const ESTADOS = [
   ['/', 'ficha em pré-venda', async (p) => { await p.evaluate(() => { const c = CARS.find((x) => x.pv); c && openInfo(c.id); }); await p.waitForTimeout(900); }],
   ['/', 'busca "niagara" (pré-venda)', async (p) => { await abreBusca(p, 'niagara'); }],
   ['/', 'busca "lyriq" (pré-venda, uma versão)', async (p) => { await abreBusca(p, 'lyriq'); }],
+  /* compartilhar: o botão no canto da foto do cartão e o menu (WhatsApp, Copiar link) que abre no computador
+     (no teste não há folha de compartilhar do aparelho, então o menu aparece também no celular) */
+  ['/', 'menu compartilhar do cartão', async (p) => { await p.evaluate(() => { const b = document.querySelector('.row:not(.ghost) .card.sel .cpt-c') || document.querySelector('.row:not(.ghost) .cpt-c'); b && b.click(); }); await p.waitForTimeout(400); }],
+  ['/comparar/jeep-compass-vs-toyota-corolla-cross', 'menu compartilhar da comparação', async (p) => { await p.click('#cmpCpt'); await p.waitForTimeout(400); }],
   ['/', 'filtro Novos', async (p) => { await p.evaluate(() => { const q = document.querySelector('#quick [data-novo]'); q && q.click(); }); await p.waitForTimeout(1800); }],
   ['/', 'menu aberto', async (p) => { await p.click('#mnBtn'); await p.waitForTimeout(700); }],
   ['/', 'menu com grupo aberto', async (p) => { await p.click('#mnBtn'); await p.waitForTimeout(700); await p.evaluate(() => document.querySelectorAll('#menuP details').forEach((d) => { d.open = true; })); await p.waitForTimeout(200); }],
