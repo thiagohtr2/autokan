@@ -43,7 +43,7 @@ const mede = () => {
       await p.route(/tracker\.js/, (r) => r.abort());
       /* fotos e logos nunca vêm do Supabase nos testes: cada verificação abria centenas de fotos de ~1 MB e estourou a cota
          de tráfego do plano grátis (13/11/2026). No lugar, uma imagem de 1 px; o espaço do cartão é o mesmo */
-      await p.route(/supabase\.co\/storage\/v1\/|\/\.netlify\/images/, (r) => r.fulfill({ contentType: 'image/png', body: Buffer.from(PNG_1PX, 'base64') }));
+      await p.route(/supabase\.co\/storage\/v1\/|\/\.netlify\/images|\/imagens\//, (r) => r.fulfill({ contentType: 'image/png', body: Buffer.from(PNG_1PX, 'base64') }));
       await p.goto(BASE + url, { waitUntil: 'networkidle' }).catch(() => {});
       await p.waitForTimeout(1500);
       if (antes) { await antes(p); await p.waitForTimeout(700); }

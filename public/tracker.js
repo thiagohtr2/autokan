@@ -28,9 +28,6 @@
  */
 (function () {
   "use strict";
-  var SB_URL = "https://ljgcvxadsekaicffztbi.supabase.co";
-  var KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxqZ2N2eGFkc2VrYWljZmZ6dGJpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM3OTYyNjMsImV4cCI6MjEwOTM3MjI2M30._lZd1-cALOXrnR3nI0rwwWkfIAXYZ_qmVHJ7s3Ka2BM";
-  var AUTH_KEY = "sb-ljgcvxadsekaicffztbi-auth-token";   // onde o supabase-js guarda o login
   var SESSION_IDLE_MS = 30 * 60 * 1000;                   // 30 min parado = nova visita
   var HEARTBEAT_MS = 45 * 1000;                           // o painel considera online quem deu sinal nos últimos 90 s
   var TYPES = {page_view: 1, spin: 1, view_car: 1, compare: 1, save: 1, vote: 1, share: 1, search: 1, signup: 1, login: 1, click: 1};
@@ -67,29 +64,13 @@
     return {id: s.id, fresh: fresh};
   }
 
-  // usa o login da pessoa (se houver e não tiver vencido) para o banco ligar a visita à conta
-  function bearer() {
-    try {
-      var raw = get(AUTH_KEY); if (!raw) return KEY;
-      var t = JSON.parse(raw), tok = t && (t.access_token || (t.currentSession && t.currentSession.access_token));
-      var exp = t && (t.expires_at || (t.currentSession && t.currentSession.expires_at));
-      if (tok && exp && exp * 1000 > Date.now() + 15000) return tok;
-    } catch (e) {}
-    return KEY;
-  }
-
-  function rpc(fn, body) {
-    var auth = bearer();
-    var send = function (token) {
-      return fetch(SB_URL + "/rest/v1/rpc/" + fn, {
-        method: "POST", keepalive: true,
-        headers: {"Content-Type": "application/json", apikey: KEY, Authorization: "Bearer " + token},
-        body: JSON.stringify(body)
-      });
-    };
-    return send(auth).then(function (r) {
-      if ((r.status === 401 || r.status === 403) && auth !== KEY) return send(KEY);   // login vencido: registra como visitante
-      return r;
+  // cada sinal vai para a fila do servidor (/api/visita, que guarda no Netlify Blobs; o banco recebe em lote).
+  // O cookie de login vai junto sozinho, para a visita ficar ligada à conta.
+  function send(body) {
+    return fetch("/api/visita", {
+      method: "POST", keepalive: true, credentials: "same-origin",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(body)
     }).catch(noop);
   }
 
@@ -146,7 +127,7 @@
       info.language = navigator.language || "";
       try { info.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
     }
-    chain = chain.then(function () { return rpc("track_ping", {p_session: s.id, p_visitor: visitor, p_info: info}); });
+    chain = chain.then(function () { return send({tipo: "ping", sessao: s.id, visitante: visitor, info: info}); });
     return chain;
   }
   function track(type, d) {
@@ -155,14 +136,14 @@
     var s = session();
     if (s.fresh) { sess = s; ping(true); }
     var meta = d.meta && typeof d.meta === "object" ? d.meta : {};
-    var body = {
-      p_session: s.id, p_visitor: visitor, p_type: type, p_path: d.path || path(),
-      p_version_id: d.version_id != null ? String(d.version_id) : null,
-      p_model_id: d.model_id != null ? String(d.model_id) : null,
-      p_price_band: d.price_band != null && isFinite(d.price_band) ? Math.round(d.price_band) : null,
-      p_meta: meta
-    };
-    chain = chain.then(function () { return rpc("track_event", body); });
+    var body = {tipo: "evento", sessao: s.id, visitante: visitor, evento: {
+      tipo: type, caminho: d.path || path(),
+      versao: d.version_id != null ? String(d.version_id) : null,
+      modelo: d.model_id != null ? String(d.model_id) : null,
+      faixa: d.price_band != null && isFinite(d.price_band) ? Math.round(d.price_band) : null,
+      meta: meta
+    }};
+    chain = chain.then(function () { return send(body); });
   }
   window.giroTrack = track;
 

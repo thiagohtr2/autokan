@@ -1,6 +1,10 @@
 [build]
   publish = "public"
 
+# as funções usam o Node 22 (package.json: engines)
+[build.environment]
+  NODE_VERSION = "22"
+
 # páginas próprias de cada carro, marca e lista (para o Google) e o sitemap.xml: netlify/functions/paginas.mjs
 # o esbuild junta numa peça só a função e os arquivos de netlify/lib que ela usa
 [functions]
@@ -33,22 +37,20 @@
   to = "/salvos"
   status = 301
 
-# CDN de imagens do Netlify: entrega as fotos do Supabase em tamanho reduzido
-[images]
-  remote_images = ["https://ljgcvxadsekaicffztbi\\.supabase\\.co/storage/v1/object/public/.*"]
+# fotos e logos: guardados no Netlify Blobs e servidos em /imagens/* (netlify/functions/imagens.mjs);
+# o CDN de imagens do Netlify (/.netlify/images?url=/imagens/...) entrega cada uma no tamanho da tela
+
+# modelos dos e-mails do login (confirmação de cadastro e senha nova), lidos pelo Netlify Identity
+[[headers]]
+  for = "/emails/*"
+  [headers.values]
+    X-Robots-Tag = "noindex"
 
 # manifesto do app (nome e ícones do atalho na tela inicial) com o tipo certo
 [[headers]]
   for = "/site.webmanifest"
   [headers.values]
     Content-Type = "application/manifest+json; charset=utf-8"
-
-# bibliotecas servidas pelo próprio site (antes vinham de um CDN externo; se ele falhasse, a roleta não abria).
-# O nome do arquivo leva a versão, então pode ficar guardado por 1 ano.
-[[headers]]
-  for = "/vendor/*"
-  [headers.values]
-    Cache-Control = "public, max-age=31536000, immutable"
 
 # ícone do site (o Google e os navegadores procuram em /favicon.ico)
 [[headers]]
