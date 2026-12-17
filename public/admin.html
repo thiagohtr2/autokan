@@ -440,14 +440,18 @@ tr:last-child td{border-bottom:0}
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="/vendor/supabase-js-2.49.4.js"></script>
 <script>
 (function(){
 "use strict";
-const SB_URL = "https://ljgcvxadsekaicffztbi.supabase.co",
-  SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxqZ2N2eGFkc2VrYWljZmZ6dGJpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM3OTYyNjMsImV4cCI6MjEwOTM3MjI2M30._lZd1-cALOXrnR3nI0rwwWkfIAXYZ_qmVHJ7s3Ka2BM";
-const sb = window.supabase.createClient(SB_URL, SB_KEY);
-window.autokanSB = {url: SB_URL, chave: SB_KEY}; // o topo do site (public/topo.mjs) usa para mostrar a conta
+// tudo passa pela API do site (/api, server/api.mjs); o login fica em cookies que o navegador não lê
+async function api(caminho, corpo){
+  const r = await fetch("/api/" + caminho, corpo === undefined ? {credentials: "same-origin"} : {method: "POST", credentials: "same-origin", headers: {"Content-Type": "application/json"}, body: JSON.stringify(corpo)});
+  const d = await r.json().catch(() => null);
+  if (!r.ok) throw Object.assign(new Error((d && d.message) || "Não deu para concluir agora."), {code: d && d.code, status: r.status});
+  return d;
+}
+const lembraConta = u => { try { u ? localStorage.setItem("autokan_conta", JSON.stringify({id: u.id, email: u.email, name: u.name, avatar: u.avatar, isAdmin: !!u.isAdmin})) : localStorage.removeItem("autokan_conta"); } catch(e){} };
+async function sair(){ await api("conta/sair", {}).catch(() => {}); lembraConta(null); }
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const nf = n => (Number(n) || 0).toLocaleString("pt-BR");
@@ -464,7 +468,7 @@ function showGate(kind, msg){
   const body = $("gateBody");
   if (kind === "noadmin"){
     body.innerHTML = `<p>Esta conta (<b>${esc(msg)}</b>) não é a conta admin do site.</p><button class="btn" type="button" id="gOut">Entrar com outra conta</button>`;
-    $("gOut").onclick = async () => { await sb.auth.signOut(); showGate("login"); };
+    $("gOut").onclick = async () => { await sair(); showGate("login"); };
     return;
   }
   body.innerHTML = `<form id="gForm">
@@ -477,16 +481,14 @@ function showGate(kind, msg){
     <p>Só a conta admin vê os números.</p>`;
   $("gForm").onsubmit = async e => {
     e.preventDefault(); const err = $("gErr"); err.hidden = true; $("gGo").disabled = true;
-    const { error } = await sb.auth.signInWithPassword({ email: $("gEmail").value.trim(), password: $("gPass").value });
+    try { lembraConta((await api("conta/entrar", {email: $("gEmail").value.trim(), senha: $("gPass").value})).user); }
+    catch(x){ $("gGo").disabled = false; err.textContent = x.code === "invalid_credentials" ? "E-mail ou senha incorretos." : x.code === "email_not_confirmed" ? "Confirme seu e-mail antes de entrar." : "Não deu para entrar agora. Tente de novo."; err.hidden = false; return; }
     $("gGo").disabled = false;
-    if (error){ err.textContent = /invalid/i.test(error.message) ? "E-mail ou senha incorretos." : "Não deu para entrar agora. Tente de novo."; err.hidden = false; return; }
     boot();
   };
-  fetch("https://ljgcvxadsekaicffztbi.supabase.co/auth/v1/settings", {headers: {apikey: sb.supabaseKey}}).then(r => r.ok ? r.json() : null).then(st => { const g = $("gGoogle"); if (g && st && st.external && st.external.google) g.hidden = false; }).catch(() => {});
-  $("gGoogle").onclick = async () => {
-    const { error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + "/admin.html" } });
-    if (error) toast("O login com Google ainda não está ligado no Supabase.");
-  };
+  fetch("/.netlify/identity/settings").then(r => r.ok ? r.json() : null).then(st => { const g = $("gGoogle"); if (g && st && st.external && st.external.google) g.hidden = false; }).catch(() => {});
+  // o Google volta para a página inicial, que traz a pessoa de volta para cá
+  $("gGoogle").onclick = () => { try { localStorage.setItem("autokan_voltar", "/admin.html"); } catch(e){} location.assign("/.netlify/identity/authorize?provider=google"); };
   if (msg) toast(msg);
 }
 
@@ -554,7 +556,7 @@ function niceStep(max){ if (max <= 4) return 1; const raw = max / 4, p = Math.po
 // ---------- dados
 let days = 7, uOffset = 0, lastW = 0, rT = 0; const U_LIMIT = 25;
 addEventListener("resize", () => { clearTimeout(rT); rT = setTimeout(() => { if (Math.abs(innerWidth - lastW) > 40 && !$("app").hidden){ lastW = innerWidth; loadOverview().catch(() => {}); loadOnlineHist().catch(() => {}); } }, 300); });
-async function rpc(fn, args){ const { data, error } = await sb.rpc(fn, args || {}); if (error) throw error; return data; }
+const rpc = (fn, args) => api("rpc/" + fn, args || {});
 // pessoas online ao mesmo tempo: pico de cada intervalo (10 min em 24 h, 1 h em 7 dias, 1 dia em 30 dias)
 let olH = 24;
 async function loadOnlineHist(){
@@ -666,16 +668,12 @@ async function loadUsers(){
 const M_LIMIT = 30, M_ST = {nova: "Nova", lida: "Lida", respondida: "Respondida", arquivada: "Arquivada"};
 let mFiltro = "abertas", mMax = M_LIMIT, mRows = [];
 async function loadMsgCount(){
-  const { count, error } = await sb.from("contact_messages").select("id", { count: "exact", head: true }).eq("status", "nova");
-  if (error) throw error;
+  const { count } = await api("admin/mensagens", {acao: "contar"});
   const b = $("msgBadge"); b.textContent = nf(count); b.hidden = !count;
   $("msgSub").textContent = count ? `${nf(count)} nova${count === 1 ? "" : "s"}, ainda não lida${count === 1 ? "" : "s"}. Elas também chegam no seu e-mail.` : "O que chegou pelo formulário de contato (autokan.com.br/contato).";
 }
 async function loadMsgs(){
-  let q = sb.from("contact_messages").select("id,created_at,name,email,subject,message,page,user_id,status,emailed_at", { count: "exact" }).order("created_at", { ascending: false }).limit(mMax);
-  if (mFiltro === "abertas") q = q.in("status", ["nova", "lida"]); else if (mFiltro !== "todas") q = q.eq("status", mFiltro);
-  const { data, count, error } = await q;
-  if (error) throw error;
+  const { data, count } = await api("admin/mensagens", {acao: "listar", filtro: mFiltro, max: mMax});
   mRows = data || [];
   const VAZIO = {abertas: "Nenhuma mensagem esperando resposta.", respondida: "Nenhuma mensagem marcada como respondida.", arquivada: "Nenhuma mensagem arquivada.", todas: "Nenhuma mensagem ainda."};
   $("msgs").innerHTML = mRows.length ? mRows.map(m => {
@@ -700,14 +698,13 @@ async function loadMsgs(){
   $("mMore").hidden = total <= mRows.length;
 }
 async function setMsg(id, patch){
-  const { error } = await sb.from("contact_messages").update(patch).eq("id", id);
-  if (error) throw error;
+  await api("admin/mensagens", {acao: "mudar", id, status: patch.status});
 }
 $("msgs").addEventListener("click", async e => {
   const st = e.target.closest("[data-st]"), del = e.target.closest("[data-del]"), resp = e.target.closest("[data-resp]");
   try {
     if (st){ st.disabled = true; await setMsg(+st.dataset.id, {status: st.dataset.st}); toast({lida: "Marcada como lida.", nova: "Marcada como nova.", respondida: "Marcada como respondida.", arquivada: "Arquivada."}[st.dataset.st]); }
-    else if (del){ if (!confirm("Apagar esta mensagem de vez? Não dá para desfazer.")) return; del.disabled = true; const { error } = await sb.from("contact_messages").delete().eq("id", +del.dataset.del); if (error) throw error; toast("Mensagem apagada."); }
+    else if (del){ if (!confirm("Apagar esta mensagem de vez? Não dá para desfazer.")) return; del.disabled = true; await api("admin/mensagens", {acao: "apagar", id: +del.dataset.del}); toast("Mensagem apagada."); }
     else if (resp){ const m = mRows.find(x => x.id === +resp.dataset.resp); if (m && m.status === "nova") await setMsg(m.id, {status: "lida"}); else return; }
     else return;
     await Promise.all([loadMsgs(), loadMsgCount()]);
@@ -741,8 +738,7 @@ let pdFiltro = "aberta", pdTipo = "", pdRows = [];
 const pdVal = (r, v) => v == null || v === "" ? "vazio" : r.field === "status" ? ({on_sale: "à venda", discontinued: "fora de linha (sai do site)", announced: "anunciado", pre_order: "pré-venda"}[v] || v) : r.field === "power_cv" ? `${String(v).replace(".", ",")} cv` : String(v);
 const pdUrl = v => { if (!v || !v.brand_id) return null; const m = (v.catalog_row && v.catalog_row.m) || v.model_id || ""; return `/carros/${v.brand_id}/${m.slice(v.brand_id.length + 1)}`; };
 async function loadPend(){
-  const { data, error } = await sb.from("catalog_issues").select("id,kind,field,version_id,current_value,proposed_value,detail,source_url,status,applied_value,resolved_at,versions(brand,model,version,brand_id,model_id,catalog_row)").order("id");
-  if (error) throw error;
+  const data = await api("admin/pendencias");
   pdRows = data || [];
   renderPend();
 }
@@ -993,12 +989,18 @@ async function refreshAll(){
 let bootP = null;
 function boot(){ if (!bootP) bootP = doBoot().finally(() => { bootP = null; }); return bootP; }
 async function doBoot(){
-  const { data } = await sb.auth.getSession();
-  const user = data.session && data.session.user;
+  let user = null;
+  // volta do Google (o Netlify devolve a pessoa à página de onde ela saiu, com os tokens no endereço)
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("access_token") && h.get("token_type")) {
+    history.replaceState(null, "", location.pathname + location.search);
+    try { localStorage.removeItem("autokan_voltar"); } catch(e){}
+    try { user = (await api("conta/google", {access_token: h.get("access_token"), refresh_token: h.get("refresh_token") || ""})).user; } catch(e){ user = null; }
+  }
+  if (!user && /(?:^|;\s*)ak_logado=1/.test(document.cookie)) { try { user = (await api("eu")).user; } catch(e){ user = null; } }
+  lembraConta(user);
   if (!user){ showGate("login"); return; }
-  let admin = false;
-  try { admin = await rpc("is_admin"); } catch(e){ admin = false; }
-  if (!admin){ showGate("noadmin", user.email); return; }
+  if (!user.isAdmin){ showGate("noadmin", user.email); return; }
   $("gate").hidden = true; $("app").hidden = false;
   // as visitas do dono não entram nos números (pode desligar aqui)
   if (LS.get("autokan_sem_rastreio") == null) LS.set("autokan_sem_rastreio", "1");
@@ -1027,8 +1029,7 @@ if (window.autokanCelular && autokanCelular()){
   const rotPc = () => { $("verPc").textContent = autokanVerPC() ? "Ver como no celular" : "Ver como no computador"; };
   rotPc(); $("verPc").hidden = false; $("verPc").onclick = () => { autokanVerPC(!autokanVerPC()); rotPc(); };
 }
-$("out").onclick = async () => { await sb.auth.signOut(); timers.forEach(clearInterval); showGate("login"); };
-sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN" && $("app").hidden) boot(); });
+$("out").onclick = async () => { await sair(); timers.forEach(clearInterval); showGate("login"); };
 boot();
 })();
 </script>
@@ -1056,8 +1057,7 @@ const MENU_PAINEL = CABECA + `<nav class="mn-b" aria-label="Menu do painel"><div
 let MENU_SITE = null;
 fetch("/menu.html").then((r) => (r.ok ? r.text() : "")).then((t) => { MENU_SITE = t || null; }).catch(() => {});
 $("topoLugar").outerHTML = topoHTML() + molduraMenu("", "Menu");
-const cfg = window.autokanSB || {};
-const topo = iniciaTopo({ sb: cfg.url, chave: cfg.chave });
+const topo = iniciaTopo();
 let modo = "";
 function poeMenu() {
   const mp = $("menuP"), admin = !!$("app") && !$("app").hidden;

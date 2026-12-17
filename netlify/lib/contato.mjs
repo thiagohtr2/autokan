@@ -1,6 +1,5 @@
 /* Autokan: página de contato (/contato). O formulário manda a mensagem para a função "contato" do Supabase,
    que guarda no banco (o admin lê no painel, seção Mensagens) e avisa por e-mail. */
-import { SB_URL, SB_CHAVE } from "./base.mjs";
 import { pagina, esc, trilha, ldTrilha, INICIO } from "./paginas.mjs";
 
 const CONTATO = { nome: "Contato", url: "/contato" };
@@ -79,12 +78,11 @@ export function paginaContato() {
 <div><h2>Problema na sua conta?</h2><p>Escreva com o mesmo e-mail do cadastro, assim fica mais fácil achar a sua conta.</p></div>
 </aside>
 </div>
-<script>(()=>{const SB=${JSON.stringify(SB_URL)},K=${JSON.stringify(SB_CHAVE)},CH="sb-"+SB.split("//")[1].split(".")[0]+"-auth-token",t0=Date.now();
+<script>(()=>{const t0=Date.now();
 const $=i=>document.getElementById(i),f=$("ctForm"),nome=$("ctNome"),email=$("ctEmail"),as=$("ctAssunto"),msg=$("ctMsg"),er=$("ctErro"),bt=$("ctEnviar");
 const e=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-let s=null;try{s=JSON.parse(localStorage.getItem(CH)||"null")}catch(x){}
-const u=s&&s.user,tok=s&&s.access_token&&(!s.expires_at||s.expires_at*1000>Date.now())?s.access_token:"";
-if(u){const m=u.user_metadata||{};nome.value=m.full_name||m.name||"";email.value=u.email||""}
+let u=null;try{u=/(?:^|;\\s*)ak_logado=1/.test(document.cookie)?JSON.parse(localStorage.getItem("autokan_conta")||"null"):null}catch(x){}
+if(u){nome.value=u.name||"";email.value=u.email||""}
 const q=new URLSearchParams(location.search),qa=q.get("assunto");if(qa&&[...as.options].some(o=>o.value===qa))as.value=qa;
 let pg=q.get("pagina")||"";if(!/^\\/[\\w\\-\\/.?=&%]*$/.test(pg)||pg.length>300)pg="";
 if(pg){$("ctPg").hidden=false;const t=q.get("titulo");$("ctPgT").textContent=t?t.slice(0,120):pg;$("ctPgX").onclick=()=>{pg="";$("ctPg").hidden=true}}
@@ -97,7 +95,7 @@ f.addEventListener("submit",async x=>{x.preventDefault();er.hidden=true;
   if(msg.value.trim().length<5)return erro("Escreva a mensagem.",msg);
   bt.disabled=true;bt.textContent="Enviando…";
   const assunto=as.options[as.selectedIndex].text;
-  try{const r=await fetch(SB+"/functions/v1/contato",{method:"POST",headers:{"Content-Type":"application/json",apikey:K,Authorization:"Bearer "+(tok||K)},
+  try{const r=await fetch("/api/contato",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({nome:nome.value,email:email.value,assunto,mensagem:msg.value,pagina:pg,site:$("ctSite").value,t:Date.now()-t0})});
     const d=await r.json().catch(()=>({}));
     if(!r.ok||!d.ok)throw new Error(d.erro||"Não deu para enviar agora. Tente de novo em alguns minutos.");

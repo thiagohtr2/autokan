@@ -1,6 +1,6 @@
 /* Autokan: HTML das páginas próprias (carro, marca, todas as marcas e listas).
    Tudo sai pronto do servidor, para o Google ler sem depender de JavaScript. */
-import { SITE, SB_URL, SB_CHAVE, FAIXAS, FAIXAS_ENTRE, ATALHOS_PRECO, TIPOS, COMBUSTIVEIS, filtrar, parecidos, imagem } from "./base.mjs";
+import { SITE, FAIXAS, FAIXAS_ENTRE, ATALHOS_PRECO, TIPOS, COMBUSTIVEIS, filtrar, parecidos, imagem } from "./base.mjs";
 import { ICONS, TAGDESC } from "./pontos-fortes.mjs";
 import { secaoFicha, CSS_FICHA } from "./ficha-tecnica.mjs";
 import { secaoHistorico, CSS_HIST } from "./historico.mjs";
@@ -258,7 +258,7 @@ function topo() {
 }
 
 /* topo: conta da pessoa, ☰ e busca (public/topo.mjs, o mesmo do painel); a sessão é a mesma da roleta, guardada no navegador */
-const SCRIPT_TOPO = `<script type="module">import{iniciaTopo}from"/topo.mjs";iniciaTopo({sb:${JSON.stringify(SB_URL)},chave:${JSON.stringify(SB_CHAVE)}})</script><script>
+const SCRIPT_TOPO = `<script type="module">import{iniciaTopo}from"/topo.mjs";iniciaTopo()</script><script>
 /* ícone de imagem ilustrativa nas miniaturas: tocar abre um balão com "Imagem ilustrativa" (não abre o link) */
 (()=>{let t=null;const fecha=()=>{if(t){t._for.classList.remove("on");t.remove();t=null}};
 document.addEventListener("click",e=>{const i=e.target.closest(".ilus");if(!i){fecha();return}e.preventDefault();e.stopPropagation();if(t&&t._for===i){fecha();return}fecha();

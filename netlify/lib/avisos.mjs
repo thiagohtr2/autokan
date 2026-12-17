@@ -1,20 +1,13 @@
 /* Autokan: link "não quero mais receber avisos de preço" do e-mail (/avisos/desligar?t=<código>).
    Desliga sem pedir login: o código é único de cada pessoa (public.price_alert_prefs.token). */
-import { SB_URL, SB_CHAVE } from "./base.mjs";
 import { pagina, trilha, INICIO } from "./paginas.mjs";
+import { comBanco } from "../../server/ambiente.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function desligarAvisos(token) {
   if (!UUID.test(token || "")) return false;
-  const r = await fetch(`${SB_URL}/rest/v1/rpc/disable_price_alerts`, {
-    method: "POST",
-    headers: { apikey: SB_CHAVE, Authorization: `Bearer ${SB_CHAVE}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ p_token: token }),
-    signal: AbortSignal.timeout(9000),
-  });
-  if (!r.ok) throw new Error(`Supabase respondeu ${r.status}`);
-  return (await r.json()) === true;
+  return comBanco(async (c) => (await c.query("select public.disable_price_alerts($1::uuid) as ok", [token])).rows[0].ok === true);
 }
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);

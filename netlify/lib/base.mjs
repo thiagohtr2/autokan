@@ -1,69 +1,37 @@
-/* Autokan: dados das páginas próprias (carros, marcas e listas), lidos do Supabase.
-   Usa a mesma chave pública do site (public/supabase-adapter.js): só leitura, protegida pelas regras do banco.
+/* Autokan: dados das páginas próprias (carros, marcas e listas), lidos do banco do Netlify.
+   Vêm da cópia "paginas" (server/leituras.mjs), guardada no Netlify Blobs e refeita quando algo muda:
+   montar as páginas não acorda o banco.
    Segue as regras do site: só versões "à venda" entram nas listas; marcas e modelos tirados do site
    (painel Banco de dados) não ganham página; a foto é a do ano do carro ou a do ano mais próximo. */
 import { TAGS, TAGORDER, deriveTags, cvOf } from "./pontos-fortes.mjs";
 
 export const SITE = "https://autokan.com.br";
-const SB = "https://ljgcvxadsekaicffztbi.supabase.co";
-export const SB_URL = SB;
-const KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxqZ2N2eGFkc2VrYWljZmZ6dGJpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM3OTYyNjMsImV4cCI6MjEwOTM3MjI2M30._lZd1-cALOXrnR3nI0rwwWkfIAXYZ_qmVHJ7s3Ka2BM";
-export const SB_CHAVE = KEY; // chave pública (a mesma do site); quem protege os dados são as regras do banco
-const PAGINA = 1000;
-const VALIDADE_MS = 5 * 60 * 1000; // a mesma função atende várias páginas seguidas sem ler o banco de novo
 
-/* ---------- leitura */
+/* ---------- leitura: fonte() devolve a cópia; enquanto ela for a mesma, a montagem é reaproveitada */
 
-async function ler(tabela, consulta) {
-  const linhas = [];
-  for (let de = 0; ; de += PAGINA) {
-    const r = await fetch(`${SB}/rest/v1/${tabela}?${consulta}`, {
-      headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, Range: `${de}-${de + PAGINA - 1}`, "Range-Unit": "items" },
-      signal: AbortSignal.timeout(9000),
-    });
-    if (!r.ok) throw new Error(`Supabase respondeu ${r.status} ao ler ${tabela}`);
-    const pagina = await r.json();
-    linhas.push(...pagina);
-    if (pagina.length < PAGINA) return linhas;
-  }
-}
-
-let guardado = null, guardadoEm = 0;
-export function carregar() {
-  if (guardado && Date.now() - guardadoEm < VALIDADE_MS) return guardado;
-  const p = montar();
-  guardado = p; guardadoEm = Date.now();
-  p.catch(() => { if (guardado === p) guardado = null; });
+let guardado = null, guardadoDe = null;
+export async function carregar(fonte) {
+  const dados = await fonte();
+  if (guardado && guardadoDe === dados) return guardado;
+  const p = montar(dados);
+  guardado = p; guardadoDe = dados;
+  p.catch(() => { if (guardado === p) { guardado = null; guardadoDe = null; } });
   return p;
 }
 
 /* ---------- utilidades */
 
 export const slugMarca = (nome) => nome.normalize("NFKD").replace(/[^\w]/g, "").toLowerCase(); // igual ao brandSlug do site
-const urlArquivo = (bucket, caminho) => `${SB}/storage/v1/object/public/${bucket}/${caminho.split("/").map(encodeURIComponent).join("/")}`;
+// fotos e logos ficam no Netlify Blobs, servidos pelo próprio site (netlify/functions/imagens.mjs)
+const urlArquivo = (bucket, caminho) => `/imagens/${bucket}/${caminho.split("/").map(encodeURIComponent).join("/")}`;
 const contar = (lista) => { const m = new Map(); lista.forEach((x) => x && m.set(x, (m.get(x) || 0) + 1)); return [...m].sort((a, b) => b[1] - a[1]).map(([x]) => x); };
 const urlSegura = (u) => (typeof u === "string" && /^https?:\/\/[^\s"<>]+$/.test(u) ? u : null);
 
 /* ---------- montagem */
 
-async function montar() {
-  const [versoes, marcasDb, modelosDb, midias, meta, fontesDb, noticiasDb, avisosDb, radarDb, precosDb, mudancasDb, lancamentosDb] = await Promise.all([
-    ler("versions", "select=id,brand_id,brand,model_id,catalog_row,price_source_id,price_ref_month,drive,manufactured_in,updated_at,specs&catalog_row=not.is.null&order=id"),
-    ler("brands", "select=id,name,country&order=id"),
-    ler("models", "select=id,brand_id,name,body&order=id"),
-    ler("media", "select=kind,owner_id,bucket,storage_path,uploaded_at&is_current=eq.true&kind=in.(model_photo,brand_logo)&order=id"),
-    ler("site_meta", "select=key,value&key=in.(visibility,brand_sites)&order=key"),
-    ler("sources", "select=id,name,url,consulted_at&order=id"),
-    ler("news", "select=model_id,title,summary,source,url,date&order=id"),
-    ler("alerts", "select=model_id,kind,title,summary,affects,source,url,date&order=id"),
-    // notícias de mercado do radar (o público lê só estas colunas; sem elas o resto do site funciona igual)
-    ler("radar_items", "select=id,title,summary,kind,brand,model,model_id,date,source,url&order=id").catch(() => []),
-    // histórico de preço: cada preço que a versão já teve no site e as mudanças noticiadas (com fonte)
-    ler("version_prices", "select=version_id,price,price_kind,valid_from&order=valid_from").catch(() => []),
-    ler("price_changes", "select=version_id,old_price,new_price,change_type,starts_on,ends_on,reported_on,source_name,source_url&order=id").catch(() => []),
-    // Novidades: lançamentos que ainda estão no prazo (a visão do banco já aplica as regras de entrada e saída)
-    ler("lancamentos_no_ar", "select=id,model_id,tipo,titulo,resumo,versoes,lancado_em,data_precisao,fonte,fonte_url,fica_ate&order=lancado_em.desc,id.desc").catch(() => []),
-  ]);
+async function montar(d) {
+  const { versoes, marcas: marcasDb, modelos: modelosDb, midias, meta, fontes: fontesDb, noticias: noticiasDb, alertas: avisosDb, radar: radarDb,
+    precos: precosDb, mudancas: mudancasDb, lancamentos: lancamentosDb } = d;
 
   const metaDe = (k) => (meta.find((x) => x.key === k) || {}).value || {};
   const vis = metaDe("visibility"), sitesMarcas = metaDe("brand_sites");

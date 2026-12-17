@@ -1,6 +1,7 @@
 /* Autokan: páginas próprias de cada carro, marca e lista, montadas no servidor a partir do banco,
-   e o sitemap.xml. A Netlify guarda cada página pronta por 1 hora (e serve a guardada enquanto
-   prepara a nova), então o banco é lido poucas vezes e as páginas acompanham o que muda nele. */
+   e o sitemap.xml. Os dados vêm da cópia "paginas" no Netlify Blobs (server/instantaneos.mjs), refeita
+   quando algo muda no banco. A Netlify guarda cada página pronta por 1 hora (e serve a guardada enquanto
+   prepara a nova); quando a cópia é refeita, a etiqueta "paginas" do cache é limpa e a mudança aparece na hora. */
 import { SITE, carregar, semAcento, FAIXAS, FAIXAS_ENTRE, TIPOS, COMBUSTIVEIS, filtrar, imagem, faixaPorSlug, lerMil, slugFaixa } from "../lib/base.mjs";
 import { paginaModelo, paginaMarca, paginaCarros, paginaLista, pagina404, esc, menuLateral } from "../lib/paginas.mjs";
 import { lerFiltros, paginaNoticias, idNoticia, rotuloNoticia } from "../lib/noticias.mjs";
@@ -11,15 +12,16 @@ import { desligarAvisos, paginaAvisos } from "../lib/avisos.mjs";
 import { RANKING, RANKINGS, paginaRanking, linhasRanking } from "../lib/rankings.mjs";
 import { lerComparacao, paginaComparacao, paginaEscolher, paginaComparacoes, paresPopulares } from "../lib/comparar.mjs";
 import { paginaCompartilhada } from "../lib/compartilhado.mjs";
+import { copiasDe } from "../../server/ambiente.mjs";
 
 const LISTAS = new Map([...FAIXAS, ...FAIXAS_ENTRE, ...TIPOS, ...COMBUSTIVEIS].map((l) => [l.slug, l]));
 
-const CACHE_OK = { "Cache-Control": "public, max-age=0, must-revalidate", "Netlify-CDN-Cache-Control": "s-maxage=3600,stale-while-revalidate=86400,durable" };
-const CACHE_404 = { "Cache-Control": "public, max-age=0, must-revalidate", "Netlify-CDN-Cache-Control": "s-maxage=600,durable" };
+const CACHE_OK = { "Cache-Control": "public, max-age=0, must-revalidate", "Netlify-CDN-Cache-Control": "s-maxage=3600,stale-while-revalidate=86400,durable", "Netlify-Cache-Tag": "paginas" };
+const CACHE_404 = { "Cache-Control": "public, max-age=0, must-revalidate", "Netlify-CDN-Cache-Control": "s-maxage=600,durable", "Netlify-Cache-Tag": "paginas" };
 const html = (corpo, status = 200, extra = {}) => new Response(corpo, { status, headers: { "Content-Type": "text/html; charset=utf-8", ...(status === 200 ? CACHE_OK : CACHE_404), ...extra } });
 const naoAchou = () => html(pagina404(), 404, { "X-Robots-Tag": "noindex" });
 
-export default async (req) => {
+export default async (req, context) => {
   const url = new URL(req.url);
   let caminho;
   try { caminho = decodeURIComponent(url.pathname); } catch { return naoAchou(); }
@@ -48,7 +50,7 @@ export default async (req) => {
   }
 
   let base;
-  try { base = await carregar(); }
+  try { base = await carregar(() => copiasDe(context).obter("paginas")); }
   catch (e) {
     console.error("paginas: falha ao ler o banco", e);
     return new Response("O Autokan está atualizando os dados. Tente de novo em alguns minutos.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "120" } });

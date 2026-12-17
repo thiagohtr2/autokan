@@ -1790,8 +1790,7 @@ html{background:#060b1c}
 <div class="mn" id="menu" hidden><div class="mn-fundo" data-mn-fecha></div><aside class="mn-p" id="menuP" role="dialog" aria-modal="true" aria-label="Menu" tabindex="-1"></aside></div>
 <div class="sr" id="anuncio" role="status" aria-live="polite"></div>
 
-<script src="/vendor/supabase-js-2.49.4.js"></script>
-<script src="/supabase-adapter.js"></script>
+<script src="/dados.js"></script>
 <script>
 let CARS=[],ALLCARS=[];let loaded=false,loadErr=null;
 const ICONS={
@@ -2080,7 +2079,8 @@ const AUTH_ERRORS={
   email_address_not_authorized:"O cadastro está em testes e ainda não consegue enviar e-mail para este endereço.",
   over_email_send_rate_limit:"Muitos cadastros em pouco tempo. Tente de novo mais tarde.",
   over_request_rate_limit:"Muitas tentativas em pouco tempo. Tente de novo mais tarde.",
-  signup_disabled:"Os cadastros estão fechados no momento."
+  signup_disabled:"Os cadastros estão fechados no momento.",
+  link_expirado:"Esse link venceu ou já foi usado. Peça um novo em Esqueci a senha."
 };
 let authMode="login",authDraftEmail="";
 /* versão dos Termos de uso e da Política de privacidade (a mesma de netlify/lib/termos.mjs): fica gravada na conta de quem aceita */
@@ -2089,6 +2089,27 @@ const authInput=(label,id,type,autocomplete,attrs="")=>`<label>${label}<input ty
 function renderAuth(){const me=giroAuth.current(),title=document.getElementById("authTitle");
   if(me){title.textContent="Sua conta";authBody.innerHTML=`<div class="cm-form auth-form"><div><div class="nf-sub">Conectado como</div><b>${esc(me.email)}</b></div>${me.isAdmin?'<div class="nf-sub">Conta master: banco, radar e imagens liberados.</div>':""}<button type="button" class="cm-send" id="authOut">Sair</button></div>`;
     document.getElementById("authOut").onclick=async()=>{try{await giroAuth.signOut();location.reload()}catch(e){toast("Não deu para sair. Tente de novo.")}};return}
+  /* "Esqueci a senha" (manda o link) e a senha nova (quem chega pelo link do e-mail) */
+  if(authMode==="recover"||authMode==="newpass"){const rec=authMode==="recover";title.textContent=rec?"Esqueci a senha":"Criar senha nova";
+    authBody.innerHTML=`<form class="cm-form auth-form" id="authForm">${rec?`<p class="auth-note">Escreva o e-mail da sua conta. Enviamos um link para você criar uma senha nova.</p>${authInput("E-mail","authEmail","email","username")}`
+      :`<p class="auth-note">Escolha a senha nova da sua conta. Depois de salvar, você já entra.</p>${authInput(`Senha nova (mínimo de ${AUTH_MIN_PASSWORD} caracteres)`,"authPass","password","new-password",`minlength="${AUTH_MIN_PASSWORD}"`)}${authInput("Repita a senha","authPass2","password","new-password")}`}
+      <p class="auth-err" id="authErr" role="alert" hidden></p>
+      <button type="submit" class="cm-send" id="authSubmit">${rec?"Enviar link":"Salvar senha e entrar"}</button>
+      ${rec?'<p class="auth-note"><a href="#" id="authBack">Voltar para Entrar</a></p>':""}</form>`;
+    if(rec){const f=document.getElementById("authEmail");f.value=authDraftEmail;document.getElementById("authBack").onclick=x=>{x.preventDefault();authDraftEmail=f.value;authMode="login";renderAuth();focusAuth()}}
+    document.getElementById("authForm").onsubmit=async e=>{e.preventDefault();
+      const btn=document.getElementById("authSubmit"),err=document.getElementById("authErr"),fail=m=>{err.textContent=m;err.hidden=false;btn.disabled=false};
+      err.hidden=true;btn.disabled=true;
+      try{
+        if(rec){const email=document.getElementById("authEmail").value.trim();await giroAuth.recover(email);authDraftEmail=email;authMode="login";title.textContent="Confira seu e-mail";
+          authBody.innerHTML=`<div class="cm-form auth-form"><p class="auth-note">Se <b>${esc(email)}</b> tiver conta no Autokan, enviamos um link para criar uma senha nova. Se não encontrar a mensagem, olhe na caixa de spam.</p><button type="button" class="cm-send" id="authDone">Entendi</button></div>`;
+          document.getElementById("authDone").onclick=closeAuth;document.getElementById("authDone").focus();return}
+        const pw=document.getElementById("authPass").value;
+        if(pw.length<AUTH_MIN_PASSWORD)return fail(`A senha precisa ter pelo menos ${AUTH_MIN_PASSWORD} caracteres.`);
+        if(pw!==document.getElementById("authPass2").value)return fail("As senhas não são iguais.");
+        await giroAuth.newPassword(pw);toast("Senha nova salva. Você já entrou.");trackThenReload("login",{via:"senha_nova"});
+      }catch(x){fail(AUTH_ERRORS[x&&x.code]||"Não deu para concluir agora. Tente de novo.")}};
+    return}
   const signup=authMode==="signup";title.textContent=signup?"Criar conta":"Entrar";
   authBody.innerHTML=`<div class="auth-stack">${authReason?`<p class="auth-why">${authReason}</p>`:""}<div class="auth-tabs" role="group" aria-label="Entrar ou criar conta"><button type="button" data-auth-mode="login" aria-pressed="${!signup}">Entrar</button><button type="button" data-auth-mode="signup" aria-pressed="${signup}">Cadastrar</button></div>
     ${signup?`<label class="auth-ok"><input type="checkbox" id="authTermos"><span>Li e aceito os <a href="/termos" target="_blank" rel="noopener">Termos de uso</a> e a <a href="/privacidade" target="_blank" rel="noopener">Política de privacidade</a>. Entendo que o Autokan mostra dados para eu comparar e não indica qual carro comprar.</span></label>`:""}
@@ -2098,6 +2119,7 @@ function renderAuth(){const me=giroAuth.current(),title=document.getElementById(
       ${authInput("E-mail","authEmail","email",signup?"email":"username")}
       ${signup?authInput("Repita o e-mail","authEmail2","email","email",'autocapitalize="off"'):""}
       ${authInput(signup?`Senha (mínimo de ${AUTH_MIN_PASSWORD} caracteres)`:"Senha","authPass","password",signup?"new-password":"current-password",signup?`minlength="${AUTH_MIN_PASSWORD}"`:"")}
+      ${signup?"":'<p class="auth-note"><a href="#" id="authForgot">Esqueci a senha</a></p>'}
       ${signup?authInput("Repita a senha","authPass2","password","new-password"):""}
       ${signup?`<label>Nome (opcional)<input type="text" id="authName" autocomplete="name" maxlength="60"></label><p class="auth-note">O nome aparece só se você comentar. Seu e-mail não é mostrado no site.</p>`:""}
       <p class="auth-err" id="authErr" role="alert" hidden></p>
@@ -2105,12 +2127,13 @@ function renderAuth(){const me=giroAuth.current(),title=document.getElementById(
       ${signup?"":`<p class="auth-note">Ao entrar, você concorda com os <a href="/termos" target="_blank" rel="noopener">Termos de uso</a> e a <a href="/privacidade" target="_blank" rel="noopener">Política de privacidade</a>.</p>`}
     </form>`;
   const emailField=document.getElementById("authEmail");emailField.value=authDraftEmail;
+  {const fg=document.getElementById("authForgot");if(fg)fg.onclick=x=>{x.preventDefault();authDraftEmail=emailField.value;authMode="recover";renderAuth();focusAuth()}}
   authBody.querySelectorAll("[data-auth-mode]").forEach(b=>b.onclick=()=>{authDraftEmail=emailField.value;authMode=b.dataset.authMode;renderAuth();focusAuth()});
   giroAuth.authSettings().then(st=>{const g=document.getElementById("authG");if(g&&st&&st.external&&st.external.google)g.hidden=false});
   const termosOk=()=>{const t=document.getElementById("authTermos");if(!t||t.checked)return true;const err=document.getElementById("authErr");err.textContent="Para criar a conta, marque que leu e aceita os Termos de uso e a Política de privacidade.";err.hidden=false;t.focus();return false};
   document.getElementById("authGoogle").onclick=async()=>{if(signup&&!termosOk())return;
     try{localStorage.setItem("autokan_oauth",String(Date.now()));if(signup)localStorage.setItem("autokan_termos",TERMOS_VERSAO)}catch(e){}
-    try{await giroAuth.signInWithGoogle()}catch(x){try{localStorage.removeItem("autokan_oauth")}catch(e){}toast("Não deu para abrir o login do Google agora. Use o e-mail ou tente de novo.")}};
+    try{await giroAuth.signInWithGoogle(location.pathname+location.search)}catch(x){try{localStorage.removeItem("autokan_oauth")}catch(e){}toast("Não deu para abrir o login do Google agora. Use o e-mail ou tente de novo.")}};
   document.getElementById("authForm").onsubmit=async e=>{e.preventDefault();
     const btn=document.getElementById("authSubmit"),err=document.getElementById("authErr"),email=emailField.value.trim(),password=document.getElementById("authPass").value;
     const fail=m=>{err.textContent=m;err.hidden=false;btn.disabled=false};
@@ -2198,10 +2221,11 @@ giroAuth.ready.then(()=>{const on=!!giroAuth.current();
   try{if(localStorage.getItem("autokan_oauth")){localStorage.removeItem("autokan_oauth");if(on&&window.giroTrack)giroTrack(giroAuth.createdRecently(600000)?"signup":"login",{meta:{via:"google"}})}}catch(e){}
   document.getElementById("pbtn").hidden=!on;document.getElementById("loginbtn").hidden=on;document.getElementById("signupbtn").hidden=on;
   if(authLinkError){toast("Esse link venceu ou já foi usado. Tente entrar ou cadastre-se de novo.");history.replaceState(null,"",location.pathname+location.search)}
-  /* link do e-mail de confirmação (já confirmado pelo supabase-adapter.js) */
+  /* link do e-mail de confirmação (já confirmado pelo dados.js) ou de senha nova */
   {const lr=giroAuth.linkResult&&giroAuth.linkResult();
    if(lr==="erro")toast(on?"Esse link já foi usado. Sua conta está ativa.":"Esse link venceu ou já foi usado. Tente entrar ou cadastre-se de novo.");
    else if(lr==="email_change")toast("Pronto: seu novo e-mail está confirmado.");
+   else if(lr==="recovery")openAuth("newpass");
    else if(lr&&on){toast(lr==="invite"?"Convite aceito. Bem-vindo ao Autokan!":lr==="magiclink"?"Você entrou no Autokan.":"E-mail confirmado. Bem-vindo ao Autokan!");if(lr!=="magiclink"&&window.giroTrack)giroTrack("signup",{meta:{via:"email"}})}}
   /* "Entrar" e "Cadastrar" das páginas de carros, notícias e comparação chegam aqui como /?entrar=1 e /?cadastrar=1 */
   {const q=new URLSearchParams(location.search),k=q.has("entrar")?"login":q.has("cadastrar")?"signup":null;

@@ -136,21 +136,26 @@ export function topoHTML({ rotuloMenu = "Abrir menu" } = {}) {
 export const molduraMenu = (conteudo = "", rotulo = "Menu") => `<div class="mn" id="menu" hidden><div class="mn-fundo" data-mn-fecha></div><aside class="mn-p" id="menuP" role="dialog" aria-modal="true" aria-label="${rotulo}" tabindex="-1">${conteudo}</aside></div>`;
 
 /* O que o topo faz no navegador: a conta da pessoa (Entrar e Cadastrar, ou o botão com o menu da conta), o ☰ e a busca.
-   A sessão é a mesma da roleta, guardada no navegador. sb e chave: endereço e chave pública do Supabase.
+   A sessão é a mesma da roleta: o servidor guarda o login em cookies que o navegador não lê; o cookie ak_logado
+   diz que há login, e localStorage "autokan_conta" guarda nome e e-mail para o topo aparecer na hora.
    O ☰ abre o menu que estiver em #menuP (o do site nas páginas comuns, o do painel no painel). */
-export function iniciaTopo({ sb, chave } = {}) {
-  const CH = "sb-" + String(sb || "").split("//")[1]?.split(".")[0] + "-auth-token";
+export function iniciaTopo() {
+  const CH = "autokan_conta";
   const e = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const sa = (t) => String(t || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const sa = (t) => String(t || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const $ = (id) => document.getElementById(id);
+  const ls = { get() { try { return JSON.parse(localStorage.getItem(CH) || "null"); } catch (x) { return null; } }, set(v) { try { v ? localStorage.setItem(CH, JSON.stringify(v)) : localStorage.removeItem(CH); } catch (x) {} } };
 
   /* conta */
-  let s = null;
-  try { s = JSON.parse(localStorage.getItem(CH) || "null"); } catch (x) {}
-  const u = s && s.user, box = $("tConta");
-  if (u && box) {
-    const m = u.user_metadata || {}, nome = m.full_name || m.name || (u.email || "").split("@")[0] || "Você";
-    const av = typeof m.avatar_url === "string" && /^https:\/\//.test(m.avatar_url) ? m.avatar_url : "";
+  const temLogin = /(?:^|;\s*)ak_logado=1/.test(document.cookie);
+  let u = temLogin ? ls.get() : null;
+  if (!temLogin) ls.set(null);
+  const box = $("tConta"), html0 = box ? box.innerHTML : "";
+  const mostra = (u) => {
+    if (!box) return;
+    if (!u) { box.innerHTML = html0; return; }
+    const nome = u.name || (u.email || "").split("@")[0] || "Você";
+    const av = typeof u.avatar === "string" && /^https:\/\//.test(u.avatar) ? u.avatar : "";
     box.innerHTML = '<button type="button" class="t-pf" id="tPf" aria-haspopup="menu" aria-expanded="false" aria-controls="tPm" aria-label="Sua conta" title="Sua conta">' + (av ? '<img src="' + e(av) + '" alt="" referrerpolicy="no-referrer">' : e(nome.trim().charAt(0).toUpperCase())) + "</button>" +
       '<div class="t-pm" id="tPm" role="menu" aria-label="Sua conta" hidden><div class="t-pm-h"><b>' + e(nome) + "</b><small>" + e(u.email || "") + "</small></div>" +
       '<a role="menuitem" href="/salvos">Salvos</a><a role="menuitem" href="/">Escolha o preço</a><a role="menuitem" href="/admin.html" class="t-adm" hidden>Painel de uso</a><a role="menuitem" href="/admin.html#mensagens" class="t-adm" hidden>Mensagens</a><button type="button" role="menuitem" id="tVerPc" hidden></button><a role="menuitem" href="/contato">Fale com a gente</a><button type="button" role="menuitem" id="tSair">Sair</button></div>';
@@ -159,22 +164,27 @@ export function iniciaTopo({ sb, chave } = {}) {
     pf.onclick = (x) => { x.stopPropagation(); abre(pm.hidden); };
     document.addEventListener("click", (x) => { if (!pm.hidden && !x.target.closest("#tPm")) abre(false); });
     document.addEventListener("keydown", (x) => { if (x.key === "Escape" && !pm.hidden) { abre(false); pf.focus(); } });
-    const tok = s.access_token, valido = tok && (!s.expires_at || s.expires_at * 1000 > Date.now());
-    if (valido) fetch(sb + "/rest/v1/profiles?select=role&id=eq." + encodeURIComponent(u.id), { headers: { apikey: chave, Authorization: "Bearer " + tok } })
-      .then((r) => (r.ok ? r.json() : [])).then((r) => {
-        if (!(r[0] && r[0].role === "admin")) return;
-        document.querySelectorAll(".t-adm").forEach((a) => (a.hidden = false));
-        const vp = $("tVerPc");
-        if (vp && window.autokanCelular && window.autokanCelular()) {
-          const rot = () => { vp.textContent = window.autokanVerPC() ? "Ver como no celular" : "Ver como no computador"; };
-          rot(); vp.hidden = false; vp.onclick = () => { abre(false); window.autokanVerPC(!window.autokanVerPC()); rot(); };
-        }
-      }).catch(() => {});
+    if (u.isAdmin) {
+      document.querySelectorAll(".t-adm").forEach((a) => (a.hidden = false));
+      const vp = $("tVerPc");
+      if (vp && window.autokanCelular && window.autokanCelular()) {
+        const rot = () => { vp.textContent = window.autokanVerPC() ? "Ver como no celular" : "Ver como no computador"; };
+        rot(); vp.hidden = false; vp.onclick = () => { abre(false); window.autokanVerPC(!window.autokanVerPC()); rot(); };
+      }
+    }
     $("tSair").onclick = () => {
-      (valido ? fetch(sb + "/auth/v1/logout", { method: "POST", headers: { apikey: chave, Authorization: "Bearer " + tok } }) : Promise.resolve())
-        .catch(() => {}).finally(() => { try { localStorage.removeItem(CH); } catch (x) {} location.reload(); });
+      fetch("/api/conta/sair", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: "{}" })
+        .catch(() => {}).finally(() => { ls.set(null); location.reload(); });
     };
-  }
+  };
+  if (u) mostra(u);
+  // confere com o servidor (o login pode ter vencido, ou a pessoa entrou em outra página)
+  if (temLogin) fetch("/api/eu", { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (!d) return;
+    const n = d.user ? { id: d.user.id, email: d.user.email, name: d.user.name, avatar: d.user.avatar, isAdmin: !!d.user.isAdmin } : null;
+    if (JSON.stringify(n) === JSON.stringify(u)) return;
+    ls.set(n); u = n; mostra(n); conta();
+  }).catch(() => {});
 
   /* menu lateral (☰): abre por cima da página; fecha no X, no fundo escuro ou com Esc; o Tab não sai do menu enquanto ele está aberto */
   const mn = $("menu"), mp = $("menuP"), mb = $("mnBtn");
@@ -182,8 +192,7 @@ export function iniciaTopo({ sb, chave } = {}) {
   /* parte "Sua conta" do menu: Entrar e Cadastrar, ou o nome e Sair. Chame de novo se trocar o conteúdo do menu */
   const conta = () => {
     const cb = $("mnConta"); if (!cb) return;
-    const md = (u && u.user_metadata) || {};
-    cb.innerHTML = u ? '<span class="mn-eu"><b>' + e(md.full_name || md.name || (u.email || "").split("@")[0] || "Você") + "</b><small>" + e(u.email || "") + '</small></span><button type="button" class="mn-btn" data-mn-sair>Sair</button>'
+    cb.innerHTML = u ? '<span class="mn-eu"><b>' + e(u.name || (u.email || "").split("@")[0] || "Você") + "</b><small>" + e(u.email || "") + '</small></span><button type="button" class="mn-btn" data-mn-sair>Sair</button>'
       : '<a class="mn-btn" href="/?entrar=1">Entrar</a><a class="mn-btn pri" href="/?cadastrar=1">Cadastrar</a>';
   };
   const abreMenu = () => { if (!mn) return; volta = document.activeElement; mn.hidden = false; mb.setAttribute("aria-expanded", "true"); document.documentElement.style.overflow = "hidden"; const x = mp.querySelector(".mn-x"); if (x) x.focus(); };

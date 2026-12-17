@@ -109,7 +109,7 @@ ${secao("3. Para que usamos",
     "cumprir obrigações legais."]))}
 ${secao("4. Com quem compartilhamos",
   p("Não vendemos seus dados. Eles são tratados por serviços que fazem o site funcionar:"),
-  ul(["Supabase: banco de dados e login;", "Netlify: hospedagem do site;", "Resend: envio de e-mails do site;", "Google: apenas se você escolher entrar com a conta Google."]),
+  ul(["Netlify: hospedagem do site, banco de dados e login;", "Resend: envio de e-mails do site;", "Google: apenas se você escolher entrar com a conta Google."]),
   p("Esses serviços podem guardar dados fora do Brasil, com as proteções previstas na LGPD. Também podemos compartilhar dados quando a lei ou uma ordem judicial exigir."))}
 ${secao("5. Por quanto tempo guardamos",
   p("Os dados da conta ficam guardados enquanto ela existir. Mensagens de contato e dados de medição ficam pelo tempo necessário para as finalidades acima. Você pode pedir a exclusão a qualquer momento."))}

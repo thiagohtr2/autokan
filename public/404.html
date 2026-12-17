@@ -71,23 +71,21 @@ ajusta();addEventListener("orientationchange",function(){setTimeout(ajusta,60)})
 <p class="foot-nota"><strong>O Autokan mostra dados para você comparar e não indica qual carro é melhor: a escolha é sua.</strong> Preços de tabela sugeridos pelas montadoras ou, quando elas não divulgam, da Tabela FIPE para carro 0 km. Cada versão tem link para a fonte. As fotos são ilustrativas. Confirme preço, versões e equipamentos com a concessionária antes de comprar.</p>
 <p class="foot-copy">© 2026 Autokan · Conheça. Compare. Escolha. · <a href="/termos">Termos de uso</a> · <a href="/privacidade">Privacidade</a></p>
 </div></footer>
-<script>(()=>{const SB="https://ljgcvxadsekaicffztbi.supabase.co",K="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxqZ2N2eGFkc2VrYWljZmZ6dGJpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM3OTYyNjMsImV4cCI6MjEwOTM3MjI2M30._lZd1-cALOXrnR3nI0rwwWkfIAXYZ_qmVHJ7s3Ka2BM",CH="sb-"+SB.split("//")[1].split(".")[0]+"-auth-token";
+<script>(()=>{const CH="autokan_conta",logado=/(?:^|;\s*)ak_logado=1/.test(document.cookie);
 const e=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const sa=t=>String(t||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
-/* conta */
-let s=null;try{s=JSON.parse(localStorage.getItem(CH)||"null")}catch(x){}
-const u=s&&s.user,box=document.getElementById("tConta");
-if(u&&box){const m=u.user_metadata||{},nome=m.full_name||m.name||(u.email||"").split("@")[0]||"Você",av=typeof m.avatar_url==="string"&&/^https:\/\//.test(m.avatar_url)?m.avatar_url:"";
+/* conta: o login fica em cookies que o navegador não lê; nome e e-mail ficam em localStorage (os mesmos do topo das outras páginas) */
+let u=null;try{u=logado?JSON.parse(localStorage.getItem(CH)||"null"):(localStorage.removeItem(CH),null)}catch(x){}
+const box=document.getElementById("tConta");
+if(u&&box){const nome=u.name||(u.email||"").split("@")[0]||"Você",av=typeof u.avatar==="string"&&/^https:\/\//.test(u.avatar)?u.avatar:"";
   box.innerHTML='<button type="button" class="t-pf" id="tPf" aria-haspopup="menu" aria-expanded="false" aria-controls="tPm" aria-label="Sua conta" title="Sua conta">'+(av?'<img src="'+e(av)+'" alt="" referrerpolicy="no-referrer">':e(nome.trim().charAt(0).toUpperCase()))+'</button>'+
    '<div class="t-pm" id="tPm" role="menu" aria-label="Sua conta" hidden><div class="t-pm-h"><b>'+e(nome)+'</b><small>'+e(u.email||"")+'</small></div>'+
-   '<a role="menuitem" href="/salvos">Salvos</a><a role="menuitem" href="/">Escolha o preço</a><a role="menuitem" href="/admin.html" class="t-adm" hidden>Painel de uso</a><a role="menuitem" href="/admin.html#mensagens" class="t-adm" hidden>Mensagens</a><a role="menuitem" href="/contato">Fale com a gente</a><button type="button" role="menuitem" id="tSair">Sair</button></div>';
+   '<a role="menuitem" href="/salvos">Salvos</a><a role="menuitem" href="/">Escolha o preço</a><a role="menuitem" href="/admin.html" class="t-adm"'+(u.isAdmin?'':' hidden')+'>Painel de uso</a><a role="menuitem" href="/admin.html#mensagens" class="t-adm"'+(u.isAdmin?'':' hidden')+'>Mensagens</a><a role="menuitem" href="/contato">Fale com a gente</a><button type="button" role="menuitem" id="tSair">Sair</button></div>';
   const pf=document.getElementById("tPf"),pm=document.getElementById("tPm");
   const abre=v=>{pm.hidden=!v;pf.setAttribute("aria-expanded",String(v))};
   pf.onclick=x=>{x.stopPropagation();abre(pm.hidden)};document.addEventListener("click",x=>{if(!pm.hidden&&!x.target.closest("#tPm"))abre(false)});
   document.addEventListener("keydown",x=>{if(x.key==="Escape"&&!pm.hidden){abre(false);pf.focus()}});
-  const tok=s.access_token,valido=tok&&(!s.expires_at||s.expires_at*1000>Date.now());
-  if(valido)fetch(SB+"/rest/v1/profiles?select=role&id=eq."+encodeURIComponent(u.id),{headers:{apikey:K,Authorization:"Bearer "+tok}}).then(r=>r.ok?r.json():[]).then(r=>{if(r[0]&&r[0].role==="admin")document.querySelectorAll(".t-adm").forEach(a=>a.hidden=false)}).catch(()=>{});
-  document.getElementById("tSair").onclick=()=>{(valido?fetch(SB+"/auth/v1/logout",{method:"POST",headers:{apikey:K,Authorization:"Bearer "+tok}}):Promise.resolve()).catch(()=>{}).finally(()=>{try{localStorage.removeItem(CH)}catch(x){}location.reload()})};
+  document.getElementById("tSair").onclick=()=>{fetch("/api/conta/sair",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:"{}"}).catch(()=>{}).finally(()=>{try{localStorage.removeItem(CH)}catch(x){}location.reload()})};
 }
 /* busca */
 const bb=document.getElementById("tBuscaBtn"),bx=document.getElementById("tBusca"),q=document.getElementById("tBq"),ul=document.getElementById("tBr");let dados=null,sel=-1,itens=[];
