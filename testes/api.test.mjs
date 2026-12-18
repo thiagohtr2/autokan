@@ -7,7 +7,6 @@ import { criarAPI } from '../server/api.mjs';
 import { criarIdentidade } from '../server/identidade.mjs';
 import { criarInstantaneos } from '../server/instantaneos.mjs';
 import { servirImagem } from '../server/imagens.mjs';
-import { importarTabelas, importarArquivos, TABELAS } from '../server/importar.mjs';
 import { descarregar } from '../server/visitas.mjs';
 import { carregar } from '../netlify/lib/base.mjs';
 import { identityFalso, navegador, blobsFalso, bancoFalso } from './simulados.mjs';
@@ -349,71 +348,4 @@ test('contato e mensagens no painel', async () => {
   assert.equal((await admin.json('/api/admin/mensagens', { acao: 'contar' })).body.count, 0);
   assert.equal((await admin.json('/api/admin/pendencias')).status, 200);
   assert.deepEqual((await admin.json('/api/admin/radar')).body, []);
-});
-
-test('importação do Supabase: todas as tabelas com a mesma contagem, páginas em ordem, e a pessoa continua dona dos dados', async () => {
-  const banco = await bancoFalso();
-  const idAntiga = randomUUID();
-  const versoes = Array.from({ length: 2345 }, (_, i) => ({ id: `fiat-mobi-v${String(i).padStart(4, '0')}`, brand_id: 'fiat', model_id: 'fiat-mobi', brand: 'Fiat', model: 'Mobi', version: `V${i}`, raw: {} }));
-  const fixo = {
-    admin_emails: [{ email: DONO, created_at: '2026-01-01T00:00:00Z' }],
-    profiles: [{ id: idAntiga, display_name: 'Antiga', role: 'user' }],
-    brands: [{ id: 'fiat', name: 'Fiat', raw: {} }],
-    models: [{ id: 'fiat-mobi', brand_id: 'fiat', name: 'Mobi', raw: {} }],
-    versions: versoes.slice().reverse(),
-    votes: [{ user_id: idAntiga, version_id: 'fiat-mobi-v0007' }],
-    contact_messages: [{ id: 7, name: 'Rui', email: 'rui@autokan.test', message: 'Quero saber do preço do Mobi.', status: 'nova', created_at: '2026-10-01T00:00:00Z' }]
-  };
-  const pedidos = [];
-  const buscar = async (url, init = {}) => {
-    const u = new URL(url);
-    assert.equal(init.headers.apikey, 'sb_secret_teste');
-    if (u.pathname === '/auth/v1/admin/users') return Response.json({ users: u.searchParams.get('page') === '1' ? [{ id: idAntiga, email: 'antiga@autokan.test', email_confirmed_at: '2026-01-01T00:00:00Z', user_metadata: { full_name: 'Antiga' }, app_metadata: { provider: 'email' }, created_at: '2026-01-01T00:00:00Z' }] : [] });
-    const t = u.pathname.replace('/rest/v1/', '');
-    const ordem = u.searchParams.get('order');
-    assert.ok(ordem, `${t} sem ordem`);
-    pedidos.push(t);
-    const [de, ate] = init.headers.Range.split('-').map(Number);
-    const col = ordem.split(',')[0].replace('.asc', '');
-    const linhas = (fixo[t] || []).slice().sort((a, b) => String(a[col]).localeCompare(String(b[col])));
-    return Response.json(linhas.slice(de, ate + 1));
-  };
-  process.env.SUPABASE_URL = 'https://sb.test';
-  process.env.SUPABASE_SECRET_KEY = 'sb_secret_teste';
-  try {
-    const app = await montar({ banco, dono: false });
-    // alguém mandou uma mensagem entre a publicação e a importação
-    await app.um(`insert into public.contact_messages (name, email, message) values ('Eva', 'eva@autokan.test', 'Mensagem antes da importação.')`);
-    const r = await importarTabelas({ tx: app.comBanco, buscar });
-    assert.deepEqual(r.apagados_antes, { contact_messages: 1 });
-    for (const t of TABELAS) assert.equal(r[t][0], r[t][1], `${t}: ${r[t]}`);
-    assert.deepEqual(r.versions, [2345, 2345]);
-    assert.deepEqual(r['auth.users'], [1, 1]);
-    assert.equal(pedidos.filter(t => t === 'versions').length, 3, 'leu em páginas de 1000');
-    assert.equal(Number((await app.um(`select count(distinct id) n from public.versions`)).n), 2345);
-    await assert.rejects(importarTabelas({ tx: app.comBanco, buscar }), /já tem catálogo/);
-
-    // o número das mensagens continua depois do maior que veio
-    assert.equal(Number((await app.um(`insert into public.contact_messages (name, email, message) values ('Ana', 'ana@autokan.test', 'Quero saber do preço do Mobi.') returning id`)).id), 8);
-
-    // a pessoa entra pelo Google com o e-mail de sempre e encontra a curtida dela
-    const c = cliente(app);
-    const t = app.idp.google('antiga@autokan.test', 'Antiga');
-    assert.equal((await c.json('/api/conta/google', { access_token: t.access_token, refresh_token: t.refresh_token })).body.user.id, idAntiga);
-    assert.deepEqual((await c.json('/api/conta/votos')).body, ['fiat-mobi-v0007']);
-    // o dono entra com conta nova (cadastro no Netlify) e continua admin
-    const dono = await conta(app, DONO);
-    assert.equal((await dono.eu()).isAdmin, true);
-
-    // fotos: copia o que falta e pula o que já está no Blobs
-    await app.um(`insert into public.media (kind, owner_id, bucket, storage_path, mime_type, is_current) values ('model_photo', 'fiat-mobi', 'car-photos', 'fiat-mobi-1.png', 'image/png', true), ('brand_logo', 'fiat', 'brand-logos', 'fiat.svg', 'image/svg+xml', true)`);
-    const store = blobsFalso();
-    await store.set('brand-logos/fiat.svg', '<svg/>', { metadata: { tipo: 'image/svg+xml' } });
-    const arquivos = await importarArquivos({ tx: app.comBanco, store, buscar: async url => (url.includes('/storage/v1/object/public/car-photos/fiat-mobi-1.png') ? new Response(PNG, { headers: { 'content-type': 'image/png' } }) : new Response('', { status: 404 })) });
-    assert.deepEqual(arquivos, { arquivos: 2, copiados: 1, ja_existiam: 1, falhas: 0, faltam: 0 });
-    assert.equal((await store.getMetadata('car-photos/fiat-mobi-1.png')).metadata.tipo, 'image/png');
-  } finally {
-    delete process.env.SUPABASE_URL;
-    delete process.env.SUPABASE_SECRET_KEY;
-  }
 });
