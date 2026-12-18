@@ -52,6 +52,12 @@ const ESTADOS = [
   /* Elétricos e híbridos: o menu aberto e o botão com uma opção escolhida (o rótulo muda para "Híbridos") */
   ['/', 'menu Elétricos e híbridos', async (p) => { await p.evaluate(() => { const b = [...document.querySelectorAll('[data-ele]')].find((x) => x.getClientRects().length); b && b.click(); }); await p.waitForTimeout(500); }],
   ['/', 'filtro Híbridos', async (p) => { await p.evaluate(() => { const b = [...document.querySelectorAll('[data-ele]')].find((x) => x.getClientRects().length); b && b.click(); }); await p.waitForTimeout(400); await p.evaluate(() => { const o = document.querySelector('#eleMenu [data-eleop="hibridos"]'); o && o.click(); }); await p.waitForTimeout(1800); }],
+  /* login: Entrar (com "Esqueci a senha" e o botão do Google), Cadastrar, pedir o link de senha nova e criar a senha nova
+     (quem chega pelo link do e-mail). O botão do Google aparece depois de ler a configuração do login */
+  ['/', 'painel Entrar', async (p) => { await p.evaluate(() => openAuth('login')); await p.waitForTimeout(1200); }],
+  ['/', 'painel Cadastrar', async (p) => { await p.evaluate(() => openAuth('signup')); await p.waitForTimeout(1200); }],
+  ['/', 'painel Esqueci a senha', async (p) => { await p.evaluate(() => openAuth('recover')); await p.waitForTimeout(600); }],
+  ['/', 'painel Senha nova', async (p) => { await p.evaluate(() => openAuth('newpass')); await p.waitForTimeout(600); }],
 ];
 /* o painel só aparece para o administrador; aqui ele é mostrado vazio, só para medir */
 async function mostraPainel(p) { await p.evaluate(() => { document.getElementById('gate').hidden = true; document.getElementById('app').hidden = false; }); await p.waitForTimeout(300); }
