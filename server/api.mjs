@@ -424,7 +424,8 @@ async function rodar(etapa){
   await fetch("/.netlify/functions/importar-background?etapa="+etapa,{method:"POST"}).catch(()=>{});
   setTimeout(ver,3000);
 }
-$("bt").onclick=()=>{if(confirm("Copiar as tabelas do Supabase para o banco do Netlify?"))rodar("tabelas")};
+// confirmação no próprio botão (o segundo clique copia), sem janela do navegador
+$("bt").onclick=()=>{if($("bt").dataset.ok){rodar("tabelas");return}$("bt").dataset.ok="1";$("bt").textContent="Confirmar: copiar tabelas"};
 $("bf").onclick=()=>rodar("arquivos");
 ver();
 </script></body></html>`;
