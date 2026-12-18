@@ -12,7 +12,7 @@ Você gira a roleta de preço e vê os carros daquela faixa, rankeados pelas cur
 | `public/` | O site, sem build: `index.html` e `dados.js`, que liga o site à API do próprio site (`/api`). É o que a Netlify publica. `public/emails/` tem os modelos dos e-mails do login. |
 | `data/` | Cópia completa do banco de dados original, exportada em 05/11/2026: 53 marcas, 327 modelos, 831 versões, alertas, notícias, fontes, radar de lançamentos e o mapa das fotos e logos. Serviu para carregar o Supabase. |
 | `tools/pipeline/` | Scripts e lotes de pesquisa usados para montar o banco original no Claude (`build.py` monta, `sync.py` compara e envia). |
-| `server/` | O servidor do site na Netlify: a API (`api.mjs`), login (`identidade.mjs`), gravações, cópias públicas, contador de visitas, imagens, contato, avisos de preço e a cópia temporária do Supabase (`importar.mjs`). Testes em `testes/api.test.mjs` (`npm test`). |
+| `server/` | O servidor do site na Netlify: a API (`api.mjs`), login (`identidade.mjs`), gravações, cópias públicas, contador de visitas, imagens, contato e avisos de preço. Testes em `testes/api.test.mjs` (`npm test`). |
 | `netlify/` | Funções da Netlify (API, imagens, páginas para o Google, tarefas do dia e de hora em hora) e o esquema do banco (`netlify/database/migrations`). |
 | `supabase/` | Histórico: o esquema e as funções do tempo em que o site usava o Supabase (o esquema de hoje é `netlify/database/migrations`). |
 

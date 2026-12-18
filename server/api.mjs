@@ -10,7 +10,6 @@
      admin/*             listas e mensagens do painel (admin)
      visita              sinal do contador de visitas (vai para a fila no Blobs)
      contato             formulário de contato
-     importar            cópia do Supabase (temporária)
    ===================================================================== */
 import { randomUUID } from 'node:crypto';
 import { HttpError, fail, UUID } from './ops.mjs';
@@ -83,7 +82,7 @@ const RPC = {
 /* deps (injetáveis para os testes):
      identidade(req, context) → login (server/identidade.mjs)     pool() → pg.Pool
      lojas(context) → { dados, visitas, imagens } (Netlify Blobs)  purgar(tags) → limpa o cache da Netlify
-     importar → { tabelas, arquivos } (server/importar.mjs)        esperarMs: pausa antes de refazer as cópias */
+     esperarMs: pausa antes de refazer as cópias */
 export function criarAPI({ identidade, pool, lojas, purgar = async () => {}, fetch: buscar = fetch, esperarMs = 2500 }) {
   async function tx(uid, fn) {
     const c = await pool().connect();
@@ -328,14 +327,6 @@ export function criarAPI({ identidade, pool, lojas, purgar = async () => {}, fet
         fail(404, 'Operação indisponível.');
       }
 
-      // ---------- cópia do Supabase (temporária): o andamento fica no Blobs, só com contagens
-      if (req.method === 'GET' && caminho === 'importar') {
-        if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SECRET_KEY) fail(404, 'Operação indisponível.');
-        const st = (await L.dados.get('importacao', { type: 'json' }).catch(() => null)) || {};
-        if (url.searchParams.has('json')) return responder(st);
-        return new Response(PAGINA_IMPORTAR, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'X-Robots-Tag': 'noindex', ...semCache } });
-      }
-
       fail(404, 'Operação indisponível.');
     } catch (e) { return erroResposta(e); }
   };
@@ -392,40 +383,3 @@ async function mensagens(c, b) {
   fail(400, 'Dados inválidos.');
 }
 
-/* ---------- página temporária da cópia do Supabase (sai com a rota): botões e contagens, nunca dados */
-const PAGINA_IMPORTAR = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cópia do Supabase</title>
-<style>body{font:15px/1.5 system-ui,sans-serif;margin:0;padding:16px;color:#0c111c;max-width:760px}h1{font-size:20px}button{font:600 15px system-ui;padding:10px 16px;border-radius:10px;border:0;background:#1d6bff;color:#fff;margin:0 8px 8px 0}button:disabled{opacity:.5}
-table{border-collapse:collapse;width:100%;margin-top:12px}td,th{padding:4px 8px;border-bottom:1px solid #e7eaf0;text-align:right}td:first-child,th:first-child{text-align:left}.ok{color:#127a3a}.x{color:#c0262d;font-weight:700}#st{white-space:pre-wrap}</style></head>
-<body><h1>Cópia do Supabase para o Netlify</h1>
-<p>1. Copiar tabelas (uma vez só: recusa se o banco já tiver catálogo). 2. Copiar fotos (pode repetir: pula o que já foi). Aqui aparecem só contagens.</p>
-<button id="bt" type="button">Copiar tabelas</button><button id="bf" type="button">Copiar fotos</button>
-<p id="st">Lendo…</p><table id="tb" hidden><thead><tr><th>Tabela</th><th>Supabase</th><th>Netlify</th><th></th></tr></thead><tbody></tbody></table>
-<script>
-const $=id=>document.getElementById(id);let tempo=null;
-async function ver(){
-  const s=await fetch("/api/importar?json",{cache:"no-store"}).then(r=>r.json()).catch(()=>({}));
-  const t=s.tabelas||{},f=s.arquivos||{},rodando=t.andamento==="rodando"||f.andamento==="rodando";
-  $("bt").disabled=$("bf").disabled=rodando;
-  const linha=(n,x)=>n+": "+(!x.andamento?"ainda não":x.andamento==="erro"?"erro ("+x.erro+")":x.andamento);
-  let txt=linha("Tabelas",t)+"\\n"+linha("Fotos",f);
-  if(f.resultado)txt+="\\nFotos: "+JSON.stringify(f.resultado);
-  if(t.resultado&&t.resultado.apagados_antes&&Object.keys(t.resultado.apagados_antes).length)txt+="\\nApagadas antes (entraram antes da cópia): "+JSON.stringify(t.resultado.apagados_antes);
-  if(s.em)txt+="\\nAtualizado: "+new Date(s.em).toLocaleString("pt-BR");
-  $("st").textContent=txt;
-  const r=t.resultado||{},nomes=Object.keys(r).filter(k=>Array.isArray(r[k]));
-  $("tb").hidden=!nomes.length;
-  let dif=0;
-  $("tb").tBodies[0].innerHTML=nomes.map(k=>{const ok=r[k][0]===r[k][1];if(!ok)dif++;return "<tr><td>"+k+"</td><td>"+r[k][0]+"</td><td>"+r[k][1]+"</td><td class="+(ok?"ok>igual":"x>diferente")+"</td></tr>"}).join("");
-  if(nomes.length)$("st").textContent+="\\n"+(dif?dif+" tabela(s) com contagem diferente":"Todas as "+nomes.length+" contagens iguais");
-  clearTimeout(tempo);if(rodando)tempo=setTimeout(ver,4000);
-}
-async function rodar(etapa){
-  $("bt").disabled=$("bf").disabled=true;$("st").textContent="Começando…";
-  await fetch("/.netlify/functions/importar-background?etapa="+etapa,{method:"POST"}).catch(()=>{});
-  setTimeout(ver,3000);
-}
-// confirmação no próprio botão (o segundo clique copia), sem janela do navegador
-$("bt").onclick=()=>{if($("bt").dataset.ok){rodar("tabelas");return}$("bt").dataset.ok="1";$("bt").textContent="Confirmar: copiar tabelas"};
-$("bf").onclick=()=>rodar("arquivos");
-ver();
-</script></body></html>`;
